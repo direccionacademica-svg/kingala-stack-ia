@@ -100,11 +100,20 @@ button{font-family:var(--font);cursor:pointer;border:none;}
 .sr-head h3{font-size:14px;font-weight:600;}
 .sr-close{background:var(--kg-bg);border:1px solid var(--kg-border);border-radius:6px;padding:3px 9px;font-size:12px;color:var(--kg-text2);}
 .sr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin-bottom:14px;}
-.sr-card{background:var(--kg-bg);border-radius:var(--r-md);border:1px solid var(--kg-border);padding:12px;cursor:pointer;transition:border-color .12s;}
+.sr-card{background:var(--kg-bg);border-radius:var(--r-md);border:1px solid var(--kg-border);padding:12px;cursor:pointer;transition:border-color .12s;position:relative;}
 .sr-card:hover{border-color:var(--kg-blue);}
+.sr-card.sr-sel{border-color:var(--kg-teal);box-shadow:0 0 0 2px var(--kg-teal)30;background:var(--kg-teal-l);}
 .sr-name{font-size:13px;font-weight:600;margin-bottom:4px;}
 .sr-why{font-size:11px;color:var(--kg-text2);line-height:1.5;margin-bottom:6px;}
 .sr-score{font-size:10px;color:var(--kg-teal);}
+.sr-cmp-btn{position:absolute;top:8px;right:8px;width:26px;height:26px;border-radius:6px;background:var(--kg-white);border:1px solid var(--kg-border);font-size:12px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .12s;z-index:2;}
+.sr-cmp-btn:hover{background:var(--kg-blue);color:#fff;border-color:var(--kg-blue);}
+.sr-cmp-btn.sr-cmp-active{background:var(--kg-teal);color:#0A3D36;border-color:var(--kg-teal);}
+.sr-cmp-bar{display:flex;align-items:center;justify-content:space-between;margin-top:12px;padding-top:10px;border-top:1px solid var(--kg-border);flex-wrap:wrap;gap:8px;}
+.sr-cmp-hint{font-size:11px;color:var(--kg-text3);}
+.sr-cmp-go{padding:7px 16px;border-radius:var(--r-md);background:var(--kg-blue);color:#fff;font-size:12px;font-weight:500;border:none;cursor:pointer;transition:opacity .12s;display:flex;align-items:center;gap:6px;}
+.sr-cmp-go:hover{opacity:.85;}
+.sr-cmp-go:disabled{opacity:.35;cursor:default;}
 .prompts-section h4{font-size:12px;font-weight:600;color:var(--kg-text2);margin-bottom:8px;display:flex;align-items:center;gap:6px;}
 .prompts-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;}
 .prompt-card{background:linear-gradient(135deg,var(--kg-blue)05,var(--kg-teal)08);border:1px solid var(--kg-blue)15;border-radius:var(--r-md);padding:12px;}
@@ -1156,14 +1165,27 @@ function runSuggest(){
         <button class="sr-close" onclick="hideSuggest()">✕</button>
       </div>
       <div class="sr-grid">
-        ${scored.map(t=>`<div class="sr-card" onclick="openModal(${t.id})">
-          <div class="sr-name">${t.name}</div>
-          <div style="display:flex;flex-wrap:wrap;gap:3px;margin-bottom:5px">
-            ${t.cats.slice(0,2).map(c=>`<span class="cat-pill" style="--cat-color:${cc(c)}">${c}</span>`).join('')}
+        ${scored.map(t=>{
+          const isCmp=S.compareList.includes(t.id);
+          return `<div class="sr-card ${isCmp?'sr-sel':''}" id="src-${t.id}">
+          <button class="sr-cmp-btn ${isCmp?'sr-cmp-active':''}"
+            title="${isCmp?'Quitar de comparativa':'Añadir a comparativa'}"
+            onclick="event.stopPropagation();srToggleCmp(${t.id})">${isCmp?'✓':'⚡'}</button>
+          <div onclick="openModal(${t.id})" style="cursor:pointer">
+            <div class="sr-name">${t.name}</div>
+            <div style="display:flex;flex-wrap:wrap;gap:3px;margin-bottom:5px">
+              ${t.cats.slice(0,2).map(c=>`<span class="cat-pill" style="--cat-color:${cc(c)}">${c}</span>`).join('')}
+            </div>
+            <div class="sr-why">${t.desc.slice(0,90)}…</div>
+            <div class="sr-score">★ Relevancia: ${t._score}</div>
           </div>
-          <div class="sr-why">${t.desc.slice(0,90)}…</div>
-          <div class="sr-score">★ Relevancia: ${t._score}</div>
-        </div>`).join('')}
+        </div>`;}).join('')}
+      </div>
+      <div class="sr-cmp-bar" id="srCmpBar">
+        <span class="sr-cmp-hint" id="srCmpHint">⚡ Selecciona herramientas con el botón para compararlas</span>
+        <button class="sr-cmp-go" id="srCmpGoBtn" disabled onclick="srGoCompare()">
+          Ver comparativa →
+        </button>
       </div>
       <div class="prompts-section">
         <h4>🚀 Prompts listos para las 3 mejores opciones
@@ -1176,6 +1198,39 @@ function runSuggest(){
         </div>`:''}
       </div>
     </div>`;
+}
+
+function srToggleCmp(id){
+  // Reusar toggleCmp del sistema principal
+  toggleCmp(id);
+  // Re-renderizar solo las sr-cards afectadas
+  const card = document.getElementById('src-'+id);
+  if(card){
+    const isCmp = S.compareList.includes(id);
+    card.classList.toggle('sr-sel', isCmp);
+    const btn = card.querySelector('.sr-cmp-btn');
+    if(btn){
+      btn.classList.toggle('sr-cmp-active', isCmp);
+      btn.textContent = isCmp ? '✓' : '⚡';
+      btn.title = isCmp ? 'Quitar de comparativa' : 'Añadir a comparativa';
+    }
+  }
+  // Actualizar la barra de comparar
+  const n = S.compareList.length;
+  const hint = document.getElementById('srCmpHint');
+  const goBtn = document.getElementById('srCmpGoBtn');
+  if(hint) hint.textContent = n >= 2
+    ? `⚡ ${n} herramienta${n>1?'s':''} seleccionada${n>1?'s':''} — listas para comparar`
+    : n === 1 ? '⚡ Selecciona al menos una más para comparar'
+    : '⚡ Selecciona herramientas con el botón para compararlas';
+  if(goBtn){ goBtn.disabled = n < 2; }
+  // Actualizar badge global
+  updateCmpUI();
+}
+
+function srGoCompare(){
+  hideSuggest();
+  openCmpView();
 }
 
 function hideSuggest(){document.getElementById('suggestResults').style.display='none';}
